@@ -23,7 +23,7 @@ tokenizer and the watermark keys. Resource use (this runs on a 16 GB laptop):
 one process, result files streamed one sample at a time (stream_samples.py), and
 the detector's mask cache cleared for every text, so memory stays flat.
 
-Usage:  python results/sample_diagnostics.py
+Usage:  python analysis/sample_diagnostics.py
 """
 import csv
 import json
@@ -33,16 +33,17 @@ import sys
 
 import numpy as np
 
-RES = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(RES)
+HERE = os.path.dirname(os.path.abspath(__file__))      # analysis/
+ROOT = os.path.dirname(HERE)
+RES = os.path.join(ROOT, "results")                    # mosaic/, baselines/, derived/
 sys.path.insert(0, ROOT)
-sys.path.insert(0, RES)
+sys.path.insert(0, HERE)
 from stream_samples import iter_samples      # noqa: E402
 OUT = os.path.join(RES, "derived")
 MODEL = "meta-llama/Llama-2-7b-hf"
 TAG = MODEL.replace("/", "_")
 MAIN = os.path.join(RES, "derived", f"opengen_main_{TAG}_distinct.json")   # redecode_main.py
-BASE = os.path.join(RES, "other_models", "opengen_baseline_{}_" + TAG + ".json")
+BASE = os.path.join(RES, "baselines", "opengen_baseline_{}_" + TAG + ".json")
 # cohen_adapted last: the bootstrap draws in this order, so adding it leaves the
 # other methods' intervals unchanged
 METHODS = ["mpac", "qu", "cohen", "janas", "cyclic", "wang", "cohen_adapted"]

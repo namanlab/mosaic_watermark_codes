@@ -27,7 +27,7 @@ in two variants:
 Usage:
   python run_baseline_experiments.py --method all   --model meta-llama/Llama-2-7b-hf
   python run_baseline_experiments.py --method mpac  --model meta-llama/Llama-2-7b-hf
-  python run_baseline_experiments.py --method qu,janas,mpac --model mistralai/Mistral-7B-v0.1
+  python run_baseline_experiments.py --method qu,janas,mpac,cyclic,wang,cohen_adapted --model mistralai/Mistral-7B-v0.1
 
 --method takes one method, a comma-separated list, or all. Any Hugging Face
 causal LM works as --model; outputs are named by the model. For a model outside
@@ -39,7 +39,7 @@ Env knobs (same semantics as run_experiments_full.py):
   LOG_EVERY (10)   MOSAIC_QUICK=1 (3 prompts, gpt2-friendly, _quick suffix)
   TORCH_DTYPE (generation model on a GPU: fp16 default, bf16 for Qwen2.5, fp32)
 
-Output: results/opengen_baseline_<method>_<model>.json
+Output: results/baselines/opengen_baseline_<method>_<model>.json
   {config, aggregate: [{k, match_rate, bit_accuracy, n}], samples: [...]}
 Existing MOSAIC files and code are untouched; this script only reads the
 shared dataset and writes its own result files. Checkpoints every
@@ -71,7 +71,7 @@ from src_baselines.janas_lagrange import JanasWatermark         # noqa: E402
 # ---------------------------------------------------------------- protocol --
 # These constants intentionally mirror run_experiments_full.py one for one.
 DATA_PATH        = os.path.join(os.path.dirname(__file__), "data", "opengen_data.parquet")
-RESULTS_DIR      = os.path.join(os.path.dirname(__file__), "results")
+RESULTS_DIR      = os.path.join(os.path.dirname(__file__), "results", "baselines")
 SECRET_KEY       = "mosaic_opengen"
 WATERMARK_SIZES  = [16, 20, 24, 32, 48]
 DELTA            = 6.0

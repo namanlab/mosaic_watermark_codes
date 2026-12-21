@@ -15,16 +15,17 @@ Outputs (results/derived/):
 Each output is skipped when it already exists. The row counts are checked
 against the configured number of prompts.
 
-Usage:  python results/summarise_sweeps.py
+Usage:  python analysis/summarise_sweeps.py
 """
 import csv
 import os
 import re
 
-RES = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))      # analysis/
+RES = os.path.join(os.path.dirname(HERE), "results")   # mosaic/, baselines/, derived/
 OUT = os.path.join(RES, "derived")
-F_DELTA = os.path.join(RES, "sweep_data_delta.json")
-F_TOK = os.path.join(RES, "sweep_data_tokens.json")
+F_DELTA = os.path.join(RES, "mosaic", "sweep_data_delta.json")
+F_TOK = os.path.join(RES, "mosaic", "sweep_data_tokens.json")
 O_DELTA = os.path.join(OUT, "sweep_delta_summary.csv")
 O_TOK = os.path.join(OUT, "sweep_tokens_records.csv")
 

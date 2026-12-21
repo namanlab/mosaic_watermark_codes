@@ -70,7 +70,7 @@ def setup_logging(experiment, model):
 
 
 DATA_PATH        = os.path.join(os.path.dirname(__file__), "data", "opengen_data.parquet")
-RESULTS_DIR      = os.path.join(os.path.dirname(__file__), "results")
+RESULTS_DIR      = os.path.join(os.path.dirname(__file__), "results", "mosaic")
 SECRET_KEY       = "mosaic_opengen"
 WATERMARK_SIZES  = [16, 20, 24, 32, 48]
 DELTA            = 6.0

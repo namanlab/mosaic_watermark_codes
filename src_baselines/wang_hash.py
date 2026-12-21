@@ -24,7 +24,7 @@ _SALT = _U64(0x1234567890ABCDEF)
 
 class WangHashWatermark:
     name = "wang"
-    feasible_ks = [16, 20, 24]
+    feasible_ks = [16, 20]
 
     def __init__(self, secret: str, k_bits: int, vocab_size: int, gamma: float = 0.5):
         self.vocab_size = vocab_size

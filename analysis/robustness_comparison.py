@@ -22,7 +22,7 @@ every text, and a rerun resumes from it, keeping only (method, payload, prompt)
 groups with all attack settings present. The finished file is renamed from .tmp
 at the end, and the script exits at once when the finished file exists.
 
-Usage:  python results/robustness_comparison.py [model id]   (default Llama-2-7B)
+Usage:  python analysis/robustness_comparison.py [model id]   (default Llama-2-7B)
 """
 import csv
 import json
@@ -33,10 +33,11 @@ from collections import Counter
 
 import numpy as np
 
-RES = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(RES)
+HERE = os.path.dirname(os.path.abspath(__file__))      # analysis/
+ROOT = os.path.dirname(HERE)
+RES = os.path.join(ROOT, "results")                    # mosaic/, baselines/, derived/
 sys.path.insert(0, ROOT)
-sys.path.insert(0, RES)
+sys.path.insert(0, HERE)
 import run_experiments_full as rx            # noqa: E402  attack functions
 import run_baseline_experiments as rb        # noqa: E402  baseline registry
 from stream_samples import iter_samples      # noqa: E402
@@ -49,7 +50,7 @@ TAG = MODEL.replace("/", "_")
 OUT_NAME = ("robustness_comparison.csv" if MODEL == "meta-llama/Llama-2-7b-hf"
             else f"robustness_comparison_{SECOND_MODELS[MODEL]}.csv")
 MAIN = os.path.join(OUT, f"opengen_main_{TAG}_distinct.json")   # redecode_main.py
-BASE = os.path.join(RES, "other_models", "opengen_baseline_{}_" + TAG + ".json")
+BASE = os.path.join(RES, "baselines", "opengen_baseline_{}_" + TAG + ".json")
 N_COMMON = 1000
 SEED = 42
 # Low, middle, and high payload. The 2^k extraction of Fernandez et al. and Wang

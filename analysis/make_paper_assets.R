@@ -3,23 +3,25 @@
 # -------------------
 # Regenerates every table (paper/tables/*.tex), every data figure
 # (paper/figures/*.pdf), and every number quoted in the text of the MOSAIC paper
-# (paper/tables/numbers.tex) from the result files in this results/ folder. Old
+# (paper/tables/numbers.tex) from the result files in ../results/. Old
 # tables and figures are deleted first so the paper always reflects the current
 # results. The paper cites numbers as \val{key}; a key missing from numbers.tex
 # stops the LaTeX build.
 #
-#   Stored experiment outputs (read only):
+#   Stored experiment outputs (read only), in results/mosaic/:
 #     opengen_main_meta-llama_Llama-2-7b-hf.json              all 7,711 prompts
 #     opengen_main_meta-llama_Llama-2-7b-hf_Perplexity.json   all 7,711 prompts
 #     opengen_robustness_meta-llama_Llama-2-7b-hf.json        10% subset
 #     opengen_paraphrase_robustness_meta-llama_Llama-2-7b-hf.json
 #     sweep_data_delta.json, sweep_data_tokens.json           10% subset
-#     other_models/opengen_baseline_<method>_<model>.json     prompts 0-999
+#   and in results/baselines/:
+#     opengen_baseline_<method>_<model>.json                  prompts 0-999
 #
-#   Derived files (written by the helper scripts below into derived/ when
+#   Derived files (written by the helper scripts in this analysis/ folder into
+#   results/derived/ when
 #   missing; no language model is loaded by any of them, each runs in a single
 #   process and streams the large files, so the pipeline fits a 16 GB laptop):
-#     compute_match_ci.py       -> main_bootstrap_ci.json
+#     compute_match_ci.py       -> derived/main_bootstrap_ci.json
 #     summarise_sweeps.py       -> derived/sweep_delta_summary.csv,
 #                                  derived/sweep_tokens_records.csv
 #     sample_diagnostics.py     -> derived/mosaic_sample_diagnostics.csv,
@@ -30,7 +32,7 @@
 #                                  derived/mosaic_distinct_<model>.csv (per model)
 #     null_detection.py         -> derived/null_detection_<model>.csv (per model)
 #
-# Run:  Rscript make_paper_assets.R
+# Run:  Rscript analysis/make_paper_assets.R
 suppressPackageStartupMessages({
   library(jsonlite); library(ggplot2); library(scales); library(dplyr)
 })
@@ -38,28 +40,31 @@ suppressPackageStartupMessages({
 # ---------------------------------------------------------------- paths -----
 args <- commandArgs(FALSE)
 fa <- grep("--file=", args, value = TRUE)
-RES <- if (length(fa)) dirname(normalizePath(sub("--file=", "", fa[1]))) else getwd()
-PAPER <- normalizePath(file.path(RES, "..", "paper"))
+HERE <- if (length(fa)) dirname(normalizePath(sub("--file=", "", fa[1]))) else getwd()  # analysis/
+ROOT <- normalizePath(file.path(HERE, ".."))
+RES <- file.path(ROOT, "results")                   # mosaic/, baselines/, derived/
+MOS <- file.path(RES, "mosaic")
+PAPER <- file.path(ROOT, "paper")
 TAB <- file.path(PAPER, "tables"); FIG <- file.path(PAPER, "figures")
 DER <- file.path(RES, "derived")
 for (d in c(TAB, FIG, DER)) dir.create(d, showWarnings = FALSE, recursive = TRUE)
 
 MODEL <- "meta-llama_Llama-2-7b-hf"
-f_raw  <- file.path(RES, paste0("opengen_main_", MODEL, ".json"))      # as generated
+f_raw  <- file.path(MOS, paste0("opengen_main_", MODEL, ".json"))      # as generated
 # every MOSAIC analysis reads the texts decoded with the deployed detector
 f_main <- file.path(RES, "derived", paste0("opengen_main_", MODEL, "_distinct.json"))
-f_ppl  <- file.path(RES, paste0("opengen_main_", MODEL, "_Perplexity.json"))
-f_rob  <- file.path(RES, paste0("opengen_robustness_", MODEL, ".json"))
-f_par  <- file.path(RES, paste0("opengen_paraphrase_robustness_", MODEL, ".json"))
-f_dlt  <- file.path(RES, "sweep_data_delta.json")
-f_tok  <- file.path(RES, "sweep_data_tokens.json")
+f_ppl  <- file.path(MOS, paste0("opengen_main_", MODEL, "_Perplexity.json"))
+f_rob  <- file.path(MOS, paste0("opengen_robustness_", MODEL, ".json"))
+f_par  <- file.path(MOS, paste0("opengen_paraphrase_robustness_", MODEL, ".json"))
+f_dlt  <- file.path(MOS, "sweep_data_delta.json")
+f_tok  <- file.path(MOS, "sweep_data_tokens.json")
 stopifnot(all(file.exists(c(f_raw, f_ppl, f_rob, f_par, f_dlt, f_tok))))
 
 # ---- Python for the helper scripts: the project venv when present ----
 PY <- local({
   # keep the venv's own symlink: resolving it (normalizePath) would run the base
   # interpreter outside the venv, without the venv's packages
-  v <- file.path(normalizePath(file.path(RES, "..")), "venv", "bin", "python")
+  v <- file.path(ROOT, "venv", "bin", "python")
   if (file.exists(v)) v else {
     p <- Sys.which("python3"); if (p == "") p <- Sys.which("python"); p
   }
@@ -76,7 +81,7 @@ run_helper <- function(script, deps, keep_stale = FALSE, args = character()) {
   if (!any(stale)) return(invisible(TRUE))
   if (!keep_stale) invisible(file.remove(names(deps)[stale & file.exists(names(deps))]))
   cat("  running", script, "for", paste(basename(names(deps)[stale]), collapse = ", "), "...\n")
-  status <- system2(PY, shQuote(c(file.path(RES, script), args)))
+  status <- system2(PY, shQuote(c(file.path(HERE, script), args)))
   stopifnot(status == 0, all(file.exists(names(deps))))
 }
 f_diag   <- file.path(DER, "mosaic_sample_diagnostics.csv")
@@ -87,7 +92,7 @@ f_dist   <- file.path(DER, paste0("mosaic_distinct_", MODEL, ".csv"))
 f_sdelta <- file.path(DER, "sweep_delta_summary.csv")
 f_stok   <- file.path(DER, "sweep_tokens_records.csv")
 BL_METHODS <- c("mpac", "qu", "cyclic", "wang", "cohen", "cohen_adapted", "janas")
-f_base <- file.path(RES, "other_models",
+f_base <- file.path(RES, "baselines",
                     sprintf("opengen_baseline_%s_%s.json", BL_METHODS, MODEL))
 stopifnot(all(file.exists(f_base)))
 run_helper("redecode_main.py", setNames(list(f_raw, f_raw), c(f_main, f_dist)))
@@ -99,10 +104,10 @@ run_helper("robustness_comparison.py", setNames(list(c(f_main, f_base)), f_comp)
 # second generation models: each enters once its MOSAIC result file exists
 SECOND <- c(mistral = "mistralai/Mistral-7B-v0.1", qwen = "Qwen/Qwen2.5-7B")
 SM_BASE <- c("qu", "janas", "mpac", "cyclic", "wang", "cohen_adapted", "cohen")
-sm_raw <- function(model) file.path(RES, sprintf("opengen_main_%s.json", gsub("/", "_", model)))
+sm_raw <- function(model) file.path(MOS, sprintf("opengen_main_%s.json", gsub("/", "_", model)))
 sm_files <- function(model) {                          # decoded MOSAIC file first, then baselines
   tag <- gsub("/", "_", model)
-  b <- file.path(RES, "other_models", sprintf("opengen_baseline_%s_%s.json", SM_BASE, tag))
+  b <- file.path(RES, "baselines", sprintf("opengen_baseline_%s_%s.json", SM_BASE, tag))
   c(file.path(DER, sprintf("opengen_main_%s_distinct.json", tag)), b[file.exists(b)])
 }
 SECOND <- SECOND[file.exists(vapply(SECOND, sm_raw, ""))]
@@ -153,8 +158,8 @@ read_aggregate <- function(path) {
 # JSON that we read back. The helper is rerun whenever its output is missing or
 # older than the main results file. Returns a vector keyed by payload.
 bootstrap_match_ci <- function(path, ks) {
-  ci_json <- file.path(RES, "main_bootstrap_ci.json")
-  helper  <- file.path(RES, "compute_match_ci.py")
+  ci_json <- file.path(DER, "main_bootstrap_ci.json")
+  helper  <- file.path(HERE, "compute_match_ci.py")
   stale <- !file.exists(ci_json) ||
     file.info(ci_json)$mtime < file.info(path)$mtime
   if (stale) {
@@ -333,28 +338,32 @@ setv("n.common", big(N_COMMON))
 rate_of <- function(m, k) rates$match_rate[rates$method == m & rates$k == k]
 cell_rate <- function(m, k) { v <- rate_of(m, k); if (length(v) == 0) "NA" else f1(v) }
 ROWS_BL <- c("cyclic", "wang", "mpac", "cohen_adapted", "qu", "janas")
-# Table 2: every method on the shared prompts of every generation model; NA marks
-# payloads whose extraction is exponential in k, -- a method not run on that model
+# Table 2: every method on the shared prompts of Llama-2-7B; NA marks payloads
+# whose extraction is exponential in k
 T2M <- c("llama", names(SECOND))
 mrates <- function(tag) if (tag == "llama") rates else SMD[[tag]]$rates
 t2_cell <- function(tag, m, k) {
-  r <- mrates(tag)
-  if (!(m %in% r$method)) return("--")
-  v <- r$match_rate[r$method == m & r$k == k]
+  r <- mrates(tag); v <- r$match_rate[r$method == m & r$k == k]
   if (length(v) == 0) "NA" else f1(v)
 }
-t2_line <- function(m) paste0(LAB[[m]], " & ", paste(vapply(T2M, function(tag)
+t2_line <- function(m, tags) paste0(LAB[[m]], " & ", paste(vapply(tags, function(tag)
   paste(vapply(KS, function(k) t2_cell(tag, m, k), ""), collapse = " & "), ""),
   collapse = " & "), " \\\\")
-nt <- length(T2M)
-writetab(c(
+t2_tab <- function(tags, rows) { nt <- length(tags); c(
   sprintf("\\begin{tabular}{@{}l %s@{}}", paste(rep("rrrrr", nt), collapse = " ")), "\\toprule",
-  paste0(" & ", paste(sprintf("\\multicolumn{5}{c}{%s}", MSHORT[T2M]), collapse = " & "), " \\\\"),
-  paste(sprintf("\\cmidrule(lr){%d-%d}", 2 + 5 * (seq_len(nt) - 1), 1 + 5 * seq_len(nt)),
-        collapse = ""),
-  paste0("Method & ", paste(rep(paste(KS, collapse = " & "), nt), collapse = " & "), " \\\\"),
-  "\\midrule", vapply(ROWS_BL, t2_line, ""), "\\midrule", t2_line("mosaic"),
-  "\\bottomrule", "\\end{tabular}"), "baseline_reproduced.tex")
+  if (nt > 1) c(paste0(" & ", paste(sprintf("\\multicolumn{5}{c}{%s}", MSHORT[tags]),
+                                    collapse = " & "), " \\\\"),
+                paste(sprintf("\\cmidrule(lr){%d-%d}", 2 + 5 * (seq_len(nt) - 1), 1 + 5 * seq_len(nt)),
+                      collapse = "")),
+  paste0(if (nt > 1) "Method" else "Method / $k$", " & ",
+         paste(rep(paste(KS, collapse = " & "), nt), collapse = " & "), " \\\\"),
+  "\\midrule", vapply(rows, t2_line, "", tags = tags), "\\midrule", t2_line("mosaic", tags),
+  "\\bottomrule", "\\end{tabular}") }
+# one table for all three models: every baseline runs on every model, so the
+# only NA cells are the payloads whose extraction is exponential in k
+stopifnot(all(vapply(names(SECOND), function(tag)
+  setequal(unique(SMD[[tag]]$rates$method), c(ROWS_BL, "mosaic")), TRUE)))
+writetab(t2_tab(T2M, ROWS_BL), "baseline_all.tex")
 
 # match rate against payload size, one panel per generation model
 cmp_df <- do.call(rbind, lapply(T2M, function(tag) {
@@ -412,7 +421,7 @@ for (i in seq_len(nrow(mcn))) {
 # exact Figure 2 instantiation of Cohen et al. (appendix paragraph): match rate,
 # bit accuracy, and the block-coverage arithmetic behind its zero match rate
 COHEN_B <- as.integer(sub(".*=\\s*(\\d+).*", "\\1",
-  grep("^BLOCK\\s*=", readLines(file.path(RES, "..", "src_baselines", "cohen.py")), value = TRUE)))
+  grep("^BLOCK\\s*=", readLines(file.path(ROOT, "src_baselines", "cohen.py")), value = TRUE)))
 ag_cohen <- read_aggregate(f_base[match("cohen", BL_METHODS)])
 for (k in KS) {
   setv(sprintf("cs.cohen.k%d", k), f1(rate_of("cohen", k)))
@@ -469,21 +478,23 @@ for (tag in names(SECOND)) {
                      f0(ceiling(2 * (k * log(2) + log(1 / EPS)) / (1 - Z_m))))
   # payloads where MOSAIC leads every baseline, significantly against the best,
   # and where some baseline is significantly ahead of MOSAIC
-  best <- function(k) bl[which.max(vapply(bl, function(m) srate(m, k), 0))]
+  # the baselines that reach payload k (the exhaustive schemes stop at 20 bits)
+  blk <- function(k) bl[vapply(bl, function(m) length(srate(m, k)) == 1, TRUE)]
+  best <- function(k) blk(k)[which.max(vapply(blk(k), function(m) srate(m, k), 0))]
   lead <- KS[vapply(KS, function(k) srate("mosaic", k) > srate(best(k), k) &&
                       sp(best(k), k) < 0.05, TRUE)]
-  behind <- KS[vapply(KS, function(k) any(vapply(bl, function(m)
+  behind <- KS[vapply(KS, function(k) any(vapply(blk(k), function(m)
     srate(m, k) > srate("mosaic", k) && sp(m, k) < 0.05, TRUE)), TRUE)]
   setv(key("lead.ks"), and_list(lead)); setv(key("behind.ks"), and_list(behind))
   setv(key("mosaic.drop"), f1(srate("mosaic", 16) - srate("mosaic", 48)))
   XM[[tag]] <- list(pe = sm$pe$pooled, m48 = srate("mosaic", 48), lead = lead, behind = behind,
                     gap = vapply(behind, function(k)
-                      max(vapply(bl, function(m) srate(m, k), 0)) - srate("mosaic", k), 0))
+                      max(vapply(blk(k), function(m) srate(m, k), 0)) - srate("mosaic", k), 0))
   # the text names Janas et al. as the scheme ahead at small payloads
-  stopifnot(all(vapply(behind, function(k) all(vapply(setdiff(bl, "janas"), function(m)
+  stopifnot(all(vapply(behind, function(k) all(vapply(setdiff(blk(k), "janas"), function(m)
     !(srate(m, k) > srate("mosaic", k) && sp(m, k) < 0.05), TRUE)), TRUE)))
   setv(key("behind.max"), f1(max(vapply(behind, function(k)
-    max(vapply(bl, function(m) srate(m, k), 0)) - srate("mosaic", k), 0))))
+    max(vapply(blk(k), function(m) srate(m, k), 0)) - srate("mosaic", k), 0))))
   # the text states that MOSAIC exceeds Qu et al. at every payload size
   if ("qu" %in% bl) {
     stopifnot(all(vapply(KS, function(k) srate("mosaic", k) > srate("qu", k) &&
@@ -545,6 +556,15 @@ m16 <- c(rate_of("mosaic", 16), vapply(SMD, function(d)
 setv("xm.k16.spread", f1(max(m16) - min(m16)))
 setv("xm.mpac.k48.max", f1(max(c(rate_of("mpac", 48), unlist(lapply(SMD, function(d)
   d$rates$match_rate[d$rates$method == "mpac" & d$rates$k == 48]))))))
+# the best 48-bit rate of our Cohen et al. instantiation on any model, and the
+# exhaustive schemes against MOSAIC at 16 and 20 bits on every model: the text
+# calls them level (no paired test significant)
+setv("xm.cohenadapted.k48.max", f1(max(c(rate_of("cohen_adapted", 48), unlist(lapply(SMD, function(d)
+  d$rates$match_rate[d$rates$method == "cohen_adapted" & d$rates$k == 48]))))))
+exh_p <- c(mcn$p_value[mcn$baseline %in% c("cyclic", "wang")], unlist(lapply(SMD, function(d)
+  d$mcnemar$p_value[d$mcnemar$baseline %in% c("cyclic", "wang")])))
+stopifnot(length(exh_p) == 12, all(exh_p >= 0.05))
+setv("xm.exh.pmin", p_tex(min(exh_p)))
 # the text states that MOSAIC exceeds Qu et al. at every payload size on Llama-2 too
 stopifnot(all(vapply(KS, function(k) rate_of("mosaic", k) > rate_of("qu", k) &&
                        mcn$p_value[mcn$baseline == "qu" & mcn$k == k] < 0.05, TRUE)))
@@ -651,11 +671,13 @@ bl_config <- function(m) {                           # config block at the file 
 POS_ONLY_SUB <- Filter(function(m) !isTRUE(bl_config(m)$faithful_under_edits),
                        c("qu", "cohen"))
 setv("cmp.posonly", paste(LAB[POS_ONLY_SUB], collapse = " and "))
-cplot <- cagg %>%
-  filter(attack != "clean", !(method %in% POS_ONLY_SUB & attack != "substitution")) %>%
-  bind_rows(cagg %>% filter(attack == "clean") %>% select(-attack) %>%
+# every method under every attack at each compared payload, one figure per model
+rob_fig <- function(ca, posonly, file) {
+cplot <- ca %>%
+  filter(attack != "clean", !(method %in% posonly & attack != "substitution")) %>%
+  bind_rows(ca %>% filter(attack == "clean") %>% select(-attack) %>%
               tidyr::crossing(attack = c("substitution", "insertion", "deletion", "reordering")) %>%
-              filter(!(method %in% POS_ONLY_SUB & attack != "substitution")) %>%
+              filter(!(method %in% posonly & attack != "substitution")) %>%
               mutate(strength = if_else(attack == "reordering", 1, strength))) %>%
   mutate(x = if_else(attack == "reordering", strength, 100 * strength),
          Method = factor(LAB[method], levels = LAB[METH]),
@@ -671,13 +693,11 @@ p <- ggplot(cplot, aes(x, match, colour = Method, group = Method)) +
   scale_y_continuous(limits = c(0, 100), breaks = c(0, 50, 100)) +
   labs(x = NULL, y = "Exact match rate (%)") +
   theme_paper + guides(colour = guide_legend(nrow = 2))
-savefig("robustness_comparison.pdf", p, 7.0, 5.2)
+savefig(file, p, 7.0, 5.2)
+}
+rob_fig(cagg, POS_ONLY_SUB, "robustness_comparison.pdf")
 
 # appendix table: every method x attack x strength at each compared payload
-cv <- function(m, k, a, s) {
-  v <- cagg$match[cagg$method == m & cagg$k == k & cagg$attack == a & abs(cagg$strength - s) < 1e-9]
-  if (length(v) == 0 || (m %in% POS_ONLY_SUB && !(a %in% c("clean", "substitution")))) "--" else f1(v)
-}
 SETTINGS <- list(c("clean", 0), c("substitution", 0.05), c("substitution", 0.1),
                  c("substitution", 0.2), c("substitution", 0.3), c("insertion", 0.05),
                  c("insertion", 0.1), c("insertion", 0.2), c("insertion", 0.3),
@@ -685,9 +705,14 @@ SETTINGS <- list(c("clean", 0), c("substitution", 0.05), c("substitution", 0.1),
                  c("deletion", 0.3), c("reordering", 2), c("reordering", 5), c("reordering", 10))
 SLAB <- c(clean = "Clean", substitution = "Sub.", insertion = "Ins.", deletion = "Del.",
           reordering = "Reord.")
+rob_tab <- function(ca, posonly, file) {
+cv <- function(m, k, a, s) {
+  v <- ca$match[ca$method == m & ca$k == k & ca$attack == a & abs(ca$strength - s) < 1e-9]
+  if (length(v) == 0 || (m %in% posonly && !(a %in% c("clean", "substitution")))) "--" else f1(v)
+}
 comp_rows <- c()
 for (k in COMP_K) {
-  ms <- METH[METH %in% unique(cagg$method[cagg$k == k])]
+  ms <- METH[METH %in% unique(ca$method[ca$k == k])]
   comp_rows <- c(comp_rows, sprintf("\\multicolumn{%d}{@{}l}{$k = %d$} \\\\", length(METH) + 1, k))
   for (st in SETTINGS) {
     s <- as.numeric(st[2])
@@ -703,7 +728,9 @@ writetab(c(
   "\\toprule",
   paste0("Attack & ", paste(c("MOSAIC", "Qu", "Janas", "Fern.", "Wang", "Yoo", "Cohen ad."),
                             collapse = " & "), " \\\\"),
-  "\\midrule", comp_rows, "\\bottomrule", "\\end{tabular}"), "robustness_comparison.tex")
+  "\\midrule", comp_rows, "\\bottomrule", "\\end{tabular}"), file)
+}
+rob_tab(cagg, POS_ONLY_SUB, "robustness_comparison.tex")
 
 # MOSAIC's decisions on the unedited texts, stored (produced on the generation
 # server) against re-detected here: belief propagation runs in floating point,
@@ -736,7 +763,7 @@ for (m in METH) for (k in COMP_K) for (st in SETTINGS) {
 # =====================================================================
 # 5b. ROBUSTNESS ON THE FURTHER MODELS  (cross-model figure + appendix tables)
 # =====================================================================
-RB_METH <- c("mosaic", "qu", "janas", "mpac")          # the methods run on every model
+RB_METH <- METH                                       # every method runs on every model
 agg_rob <- function(f) read.csv(f) %>% group_by(method, k, attack, strength) %>%
   summarise(match = 100 * mean(match), n = n(), .groups = "drop")
 CAGG <- c(list(llama = cagg), lapply(f_comp_sm, agg_rob))
@@ -755,24 +782,9 @@ for (tag in names(SECOND)) {
                                 if (st[1] == "reordering") as.integer(as.numeric(st[2]))
                                 else round(100 * as.numeric(st[2])), k), f1(v))
   }
-  # appendix table: every attack setting at each payload for this model
-  rows <- c()
-  for (k in COMP_K) {
-    rows <- c(rows, sprintf("\\multicolumn{%d}{@{}l}{$k = %d$} \\\\", length(RB_METH) + 1, k))
-    for (st in SETTINGS) {
-      sv <- as.numeric(st[2])
-      lab <- if (st[1] == "clean") "Clean" else if (st[1] == "reordering")
-        sprintf("%s %d", SLAB[[st[1]]], as.integer(sv)) else
-          sprintf("%s %d\\%%", SLAB[[st[1]]], round(100 * sv))
-      rows <- c(rows, paste0(lab, " & ", paste(vapply(RB_METH, function(m) {
-        v <- ca$match[ca$method == m & ca$k == k & ca$attack == st[1] & abs(ca$strength - sv) < 1e-9]
-        if (length(v)) f1(v) else "--" }, ""), collapse = " & "), " \\\\"))
-    }
-    if (k != max(COMP_K)) rows <- c(rows, "\\midrule")
-  }
-  writetab(c("\\begin{tabular}{@{}l rrrr@{}}", "\\toprule",
-             "Attack & MOSAIC & Qu & Janas & Yoo \\\\", "\\midrule", rows,
-             "\\bottomrule", "\\end{tabular}"), sprintf("robustness_%s.tex", tag))
+  # appendix figure and table: every attack setting at each payload for this model
+  rob_fig(ca, character(), sprintf("robustness_comparison_%s.pdf", tag))
+  rob_tab(ca, character(), sprintf("robustness_%s.tex", tag))
 }
 # the robustness claims of the text, on every model: MOSAIC keeps more payloads
 # than Qu et al. under light edits and reordering at every compared payload, Qu
@@ -793,6 +805,17 @@ for (tag in names(CAGG)) {
             g("mosaic", 48, "reordering", 10) > 50,
             g("janas", 16, "insertion", 0.05) < 50, g("janas", 16, "deletion", 0.05) < 50)
 }
+# at 16 bits the two exhaustive schemes are the most robust under 20% edits on
+# every model: the text quotes the smallest share they keep
+exh20 <- do.call(rbind, lapply(names(CAGG), function(tag) CAGG[[tag]] %>%
+  filter(k == 16, attack %in% c("substitution", "insertion", "deletion"),
+         abs(strength - 0.2) < 1e-9) %>% mutate(model = tag)))
+for (tag in names(CAGG)) for (a in c("substitution", "insertion", "deletion")) {
+  e <- exh20[exh20$model == tag & exh20$attack == a, ]
+  stopifnot(min(e$match[e$method %in% c("cyclic", "wang")]) >
+              max(e$match[!e$method %in% c("cyclic", "wang")]))
+}
+setv("xm.exh.min.20.k16", f1(min(exh20$match[exh20$method %in% c("cyclic", "wang")])))
 # MOSAIC re-decoded on this machine against the stored decisions (floating-point
 # belief propagation, as for Llama-2-7B above): largest gap in match rate
 setv("rb.redetect.maxdiff", f1(max(vapply(names(SECOND), function(tag) {
@@ -1037,7 +1060,7 @@ writetab(c(
 # =====================================================================
 bad <- names(NUM)[lengths(NUM) != 1]
 if (length(bad)) stop("numbers without exactly one value: ", paste(bad, collapse = ", "))
-writeLines(c("% Generated by results/make_paper_assets.R from the result files. Do not edit.",
+writeLines(c("% Generated by analysis/make_paper_assets.R from the result files. Do not edit.",
              sprintf("\\expandafter\\def\\csname mw@%s\\endcsname{%s}", names(NUM), unlist(NUM))),
            file.path(TAB, "numbers.tex"))
 cat(sprintf("  numbers: numbers.tex (%d values)\n", length(NUM)))

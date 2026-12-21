@@ -13,23 +13,24 @@ with both p-values and both counts. No language model is loaded. Resource use:
 one process, the main file streamed, the mask cache cleared per text, rows
 appended to a .tmp file so a rerun resumes; peak memory well under 0.5 GB.
 
-Usage:  python results/null_detection.py [model id]   (default Llama-2-7B)
+Usage:  python analysis/null_detection.py [model id]   (default Llama-2-7B)
 """
 import csv
 import os
 import sys
 import time
 
-RES = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(RES)
+HERE = os.path.dirname(os.path.abspath(__file__))      # analysis/
+ROOT = os.path.dirname(HERE)
+RES = os.path.join(ROOT, "results")                    # mosaic/, baselines/, derived/
 sys.path.insert(0, ROOT)
-sys.path.insert(0, RES)
+sys.path.insert(0, HERE)
 from stream_samples import iter_samples      # noqa: E402
 
 OUT = os.path.join(RES, "derived")
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "meta-llama/Llama-2-7b-hf"
 TAG = MODEL.replace("/", "_")
-MAIN = os.path.join(RES, f"opengen_main_{TAG}.json")
+MAIN = os.path.join(RES, "mosaic", f"opengen_main_{TAG}.json")
 PATH = os.path.join(OUT, f"null_detection_{TAG}.csv")
 N_COMMON, KS = 1000, (16, 20, 24, 32, 48)
 SOFT_MAG, WINDOW = 4.0, 2

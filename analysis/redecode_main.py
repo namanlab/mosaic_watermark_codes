@@ -20,7 +20,7 @@ process, the main file streamed one sample at a time, the detector's mask cache
 cleared per text, rows appended to a .tmp file so a rerun resumes; peak memory
 well under 0.5 GB. The script exits at once when its output exists.
 
-Usage:  python results/redecode_main.py [model id]   (default Llama-2-7B)
+Usage:  python analysis/redecode_main.py [model id]   (default Llama-2-7B)
 """
 import csv
 import json
@@ -30,16 +30,17 @@ import time
 
 import numpy as np
 
-RES = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(RES)
+HERE = os.path.dirname(os.path.abspath(__file__))      # analysis/
+ROOT = os.path.dirname(HERE)
+RES = os.path.join(ROOT, "results")                    # mosaic/, baselines/, derived/
 sys.path.insert(0, ROOT)
-sys.path.insert(0, RES)
+sys.path.insert(0, HERE)
 from stream_samples import iter_samples      # noqa: E402
 
 OUT = os.path.join(RES, "derived")
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "meta-llama/Llama-2-7b-hf"
 TAG = MODEL.replace("/", "_")
-MAIN = os.path.join(RES, f"opengen_main_{TAG}.json")
+MAIN = os.path.join(RES, "mosaic", f"opengen_main_{TAG}.json")
 DEST = os.path.join(OUT, f"opengen_main_{TAG}_distinct.json")
 CSV = os.path.join(OUT, f"mosaic_distinct_{TAG}.csv")
 SOFT_MAG, WINDOW = 4.0, 2                    # detection settings of the main run

@@ -26,8 +26,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from stream_samples import iter_samples  # noqa: E402
-DEFAULT_IN = os.path.join(HERE, "derived", "opengen_main_meta-llama_Llama-2-7b-hf_distinct.json")
-DEFAULT_OUT = os.path.join(HERE, "main_bootstrap_ci.json")
+DEFAULT_IN = os.path.join(os.path.dirname(HERE), "results", "derived", "opengen_main_meta-llama_Llama-2-7b-hf_distinct.json")
+DEFAULT_OUT = os.path.join(os.path.dirname(HERE), "results", "derived", "main_bootstrap_ci.json")
 
 KS = (16, 20, 24, 32, 48)
 B = 10000            # bootstrap resamples

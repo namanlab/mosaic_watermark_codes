@@ -2,7 +2,7 @@
 """MOSAIC and the baselines on a second generation model.
 
 For every model in SECOND_MODELS whose MOSAIC result file exists, this reads the
-MOSAIC file and the baseline files in other_models/ for that model (read only)
+MOSAIC file and the baseline files in results/baselines/ for that model (read only)
 and writes derived/second_model_<tag>.json with
 
   rates       match rate of each method on the shared prompts with a 95%
@@ -19,7 +19,7 @@ use: one process, result files streamed one sample at a time (stream_samples.py)
 peak memory well under 0.5 GB. An existing output is kept; make_paper_assets.R
 removes it when an input is newer.
 
-Usage:  python results/second_model.py
+Usage:  python analysis/second_model.py
 """
 import json
 import os
@@ -27,10 +27,11 @@ import sys
 
 import numpy as np
 
-RES = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(RES)
+HERE = os.path.dirname(os.path.abspath(__file__))      # analysis/
+ROOT = os.path.dirname(HERE)
+RES = os.path.join(ROOT, "results")                    # mosaic/, baselines/, derived/
 sys.path.insert(0, ROOT)
-sys.path.insert(0, RES)
+sys.path.insert(0, HERE)
 from stream_samples import iter_samples                                        # noqa: E402
 from sample_diagnostics import (B, KS, SEED, SOFT_MAG, WINDOW, boot_ci,        # noqa: E402
                                 distinct_windows, mcnemar_exact)
@@ -45,7 +46,7 @@ N_COMMON = 1000
 def files_for(model):
     tag = model.replace("/", "_")
     main = os.path.join(OUT, f"opengen_main_{tag}_distinct.json")   # redecode_main.py
-    base = {m: os.path.join(RES, "other_models", f"opengen_baseline_{m}_{tag}.json")
+    base = {m: os.path.join(RES, "baselines", f"opengen_baseline_{m}_{tag}.json")
             for m in BASELINES}
     return main, {m: p for m, p in base.items() if os.path.exists(p)}
 

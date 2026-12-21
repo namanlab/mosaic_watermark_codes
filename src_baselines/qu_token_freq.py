@@ -53,13 +53,13 @@ def check_llama():
     import run_baseline_experiments as rb
     from src_baselines.qu_balance import build_mapping
     from src_baselines.qu_segment import _key_int
-    sys.path.insert(0, os.path.join(ROOT, "results"))
+    sys.path.insert(0, os.path.join(ROOT, "analysis"))
     from stream_samples import iter_samples
     released = load_freq(FREQ_FILE)
     ours = count_tokens(DEFAULT_MODEL)
     V = len(ours)
     load = np.zeros(V)
-    src = os.path.join(ROOT, "results", "other_models",
+    src = os.path.join(ROOT, "results", "baselines",
                        "opengen_baseline_qu_" + DEFAULT_MODEL.replace("/", "_") + ".json")
     for s in iter_samples(src, fields=("generated_ids",)):
         prev = np.asarray(s["generated_ids"][:-1])
