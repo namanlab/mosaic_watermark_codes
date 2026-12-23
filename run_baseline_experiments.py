@@ -1,49 +1,32 @@
-"""Main match-rate experiment for three popular multi-bit watermark baselines,
-run under the EXACT protocol of run_experiments_full.py stage 1:
+"""The six multi-bit baselines under the protocol of run_experiments_full.py.
 
-  data      OpenGen parquet, prompts truncated to 128 tokens (same tokenizer)
-  model     meta-llama/Llama-2-7b-hf, fp16
-  decoding  nucleus sampling, temperature 0.8, top-p 0.95, eos masked
-  bias      constant logit bias delta = 6, gamma = 0.5 where applicable
-  payloads  16, 20, 24, 32, 48 bits, message_for(i, k) with the same seeding
-  tokens    200 new tokens per generation
-  detection model-free, from the generated token ids
+Every method sees the same prompts (OpenGen, cut to 128 tokens), the same model
+and sampling (temperature 0.8, top-p 0.95), the same bias (delta = 6, gamma =
+0.5), the same 200 new tokens, and the same payload for each prompt and size.
+Detection uses only the generated token ids.
 
-Methods (see src_baselines/), the six from Janas et al. Table 1, with Cohen et al.
-in two variants:
-  mpac    Yoo et al., NAACL 2024      position allocation, majority vote
-  qu      Qu et al., USENIX Sec 2025  released RSBH method: balanced previous-token
-                                      segment map, RS [n,k] over GF(2^m), COUNT argmax
-                                      (needs data/qu/token_freq_llama.pkl, see qu_balance.py)
-  cyclic  Fernandez et al., WIFS 2023 key shift, 2^k scan (k <= 20 here)
-  wang    Wang et al., ICLR 2024      message hash, 2^k scan (k <= 20 here)
-  cohen   Cohen et al., S&P 2025      Figure 2: fresh random bit per 21-token block,
-                                      2L zero-bit keys, whole-text windowed detection
-  cohen_adapted                       Cohen et al. adapted (the earlier runs): keyed
-                                      position-to-bit schedule known to the detector,
-                                      per-bit argmax between the two keys
-  janas   Janas et al., 2025          Lagrange line over GF(2^t) + MCP decode
+  mpac           Yoo et al., NAACL 2024: position allocation, majority vote
+  qu             Qu et al., USENIX Security 2025: their released method (balanced
+                 previous-token segment map, Reed-Solomon code); needs
+                 data/qu/token_freq_llama.pkl, see README
+  cyclic         Fernandez et al., WIFS 2023: key shift, scan of all 2^k payloads
+  wang           Wang et al., ICLR 2024: message hash, scan of all 2^k payloads
+  cohen          Cohen et al., S&P 2025: their Figure 2 construction
+  cohen_adapted  Cohen et al. with a keyed position-to-bit schedule
+  janas          Janas et al., 2025: Lagrange interpolation over GF(2^t)
 
-Usage:
-  python run_baseline_experiments.py --method all   --model meta-llama/Llama-2-7b-hf
-  python run_baseline_experiments.py --method mpac  --model meta-llama/Llama-2-7b-hf
-  python run_baseline_experiments.py --method qu,janas,mpac,cyclic,wang,cohen_adapted --model mistralai/Mistral-7B-v0.1
+The two scanning methods run at 16 and 20 bits only. Usage:
+  python run_baseline_experiments.py --method all --model meta-llama/Llama-2-7b-hf
+  python run_baseline_experiments.py --method qu,janas --model mistralai/Mistral-7B-v0.1
 
---method takes one method, a comma-separated list, or all. Any Hugging Face
-causal LM works as --model; outputs are named by the model. For a model outside
-Qu et al.'s release, build its token frequency file first
-(python -m src_baselines.qu_token_freq --model <model id>).
+--method takes one method, a comma-separated list, or all. For a model outside
+Qu et al.'s release, build its token frequencies first:
+  python -m src_baselines.qu_token_freq --model <model id>
+Settings from the environment: MAIN_MAX_PROMPTS (0 = all prompts, else the
+first N), TORCH_DTYPE (fp16, bf16, or fp32), MOSAIC_QUICK=1 (three prompts).
 
-Env knobs (same semantics as run_experiments_full.py):
-  MAIN_MAX_PROMPTS (0 = all, else first N in order)   CHECKPOINT_EVERY (10)
-  LOG_EVERY (10)   MOSAIC_QUICK=1 (3 prompts, gpt2-friendly, _quick suffix)
-  TORCH_DTYPE (generation model on a GPU: fp16 default, bf16 for Qwen2.5, fp32)
-
-Output: results/baselines/opengen_baseline_<method>_<model>.json
-  {config, aggregate: [{k, match_rate, bit_accuracy, n}], samples: [...]}
-Existing MOSAIC files and code are untouched; this script only reads the
-shared dataset and writes its own result files. Checkpoints every
-CHECKPOINT_EVERY prompts and resumes automatically from its own output.
+Output: results/baselines/opengen_baseline_<method>_<model>.json, written every
+10 prompts; a rerun resumes from it.
 """
 import argparse
 import json
@@ -69,7 +52,7 @@ from src_baselines.cohen_adapted import CohenAdaptedWatermark   # noqa: E402
 from src_baselines.janas_lagrange import JanasWatermark         # noqa: E402
 
 # ---------------------------------------------------------------- protocol --
-# These constants intentionally mirror run_experiments_full.py one for one.
+# The same constants as run_experiments_full.py.
 DATA_PATH        = os.path.join(os.path.dirname(__file__), "data", "opengen_data.parquet")
 RESULTS_DIR      = os.path.join(os.path.dirname(__file__), "results", "baselines")
 SECRET_KEY       = "mosaic_opengen"
@@ -183,8 +166,7 @@ def save(model, method, ks, samples, t0):
                           "torch_dtype": os.environ.get("TORCH_DTYPE", "fp16"),
                           "watermark_sizes": ks, "dataset": "OpenGen",
                           "context": "previous token (h=1)",
-                          # which implementation produced this file; the analysis
-                          # uses these to decide which attacks a method enters
+                          # which implementation produced this file
                           "implementation": getattr(METHODS[method], "implementation",
                                                     "reimplementation"),
                           "faithful_under_edits": getattr(METHODS[method],

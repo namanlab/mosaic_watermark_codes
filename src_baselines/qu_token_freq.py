@@ -54,7 +54,7 @@ def check_llama():
     from src_baselines.qu_balance import build_mapping
     from src_baselines.qu_segment import _key_int
     sys.path.insert(0, os.path.join(ROOT, "analysis"))
-    from stream_samples import iter_samples
+    from decode import iter_samples
     released = load_freq(FREQ_FILE)
     ours = count_tokens(DEFAULT_MODEL)
     V = len(ours)
